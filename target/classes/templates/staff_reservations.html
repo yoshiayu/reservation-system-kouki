@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <title>スタッフ予約管理 - 予約管理システム</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+    <div class="container">
+        <h1>スタッフ予約管理</h1>
+        <p>あなたが担当する予約の一覧です。</p>
+
+        <div th:if="${param.success}" class="success-message">
+            <span th:if="${param.success == 'updated'}">予約が更新されました。</span>
+            <span th:if="${param.success == 'cancelled'}">予約がキャンセルされました。</span>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>顧客名</th>
+                    <th>日付</th>
+                    <th>時間</th>
+                    <th>メニュー</th>
+                    <th>ステータス</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="reservation : ${staffReservations}">
+                    <td th:text="${reservation.user.name}"></td>
+                    <td th:text="${reservation.date}"></td>
+                    <td th:text="${reservation.timeSlot}"></td>
+                    <td th:text="${reservation.menu}"></td>
+                    <td th:text="${reservation.status}"></td>
+                    <td>
+                        <a th:href="@{/staff/reservations/{id}/edit(id=${reservation.id})}" class="button secondary">編集</a>
+                        <form th:action="@{/staff/reservations/{id}/cancel(id=${reservation.id})}" method="post" style="display:inline;">
+                            <button type="submit" class="button danger" onclick="return confirm('本当にキャンセルしますか？');">キャンセル</button>
+                        </form>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(staffReservations)}">
+                    <td colspan="6">担当する予約がありません。</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="button-group">
+            <a th:href="@{/dashboard}" class="button secondary">ダッシュボードに戻る</a>
+        </div>
+    </div>
+</body>
+</html>

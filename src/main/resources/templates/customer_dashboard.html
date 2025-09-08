@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <title>顧客ダッシュボード - 予約管理システム</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+    <div class="container">
+        <h1>顧客ダッシュボード</h1>
+        <p>ようこそ、<span sec:authentication="name"></span>さん！</p>
+
+        <div class="main-nav">
+            <a th:href="@{/reservation/new}" class="button">予約登録</a>
+            <a th:href="@{/reservation/history}" class="button">予約履歴</a>
+            <form th:action="@{/logout}" method="post" style="display:inline;">
+                <button type="submit" class="button secondary">ログアウト</button>
+            </form>
+        </div>
+
+        <h2>あなたの予約</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>スタッフ</th>
+                    <th>日付</th>
+                    <th>時間</th>
+                    <th>メニュー</th>
+                    <th>ステータス</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="reservation : ${userReservations}">
+                    <td th:text="${reservation.staff.name}"></td>
+                    <td th:text="${reservation.date}"></td>
+                    <td th:text="${reservation.timeSlot}"></td>
+                    <td th:text="${reservation.menu}"></td>
+                    <td th:text="${reservation.status}"></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(userReservations)}">
+                    <td colspan="5">予約がありません。</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</body>
+</html>

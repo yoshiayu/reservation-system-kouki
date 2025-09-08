@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <title>スタッフダッシュボード - 予約管理システム</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+    <div class="container">
+        <h1>スタッフダッシュボード</h1>
+        <p>ようこそ、<span sec:authentication="name"></span>さん！ (スタッフ)</p>
+
+        <div class="main-nav">
+            <a th:href="@{/staff/reservations}" class="button">予約管理</a>
+            <a th:href="@{/staff/shifts}" class="button">シフト管理</a>
+            <form th:action="@{/logout}" method="post" style="display:inline;">
+                <button type="submit" class="button secondary">ログアウト</button>
+            </form>
+        </div>
+
+        <h2>本日の予約</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>顧客名</th>
+                    <th>時間</th>
+                    <th>メニュー</th>
+                    <th>ステータス</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="reservation : ${todayReservations}">
+                    <td th:text="${reservation.user.name}"></td>
+                    <td th:text="${#temporals.format(reservation.timeSlot, 'HH:mm')}"></td>
+                    <td th:text="${reservation.menu}"></td>
+                    <td th:text="${reservation.status}"></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(todayReservations)}">
+                    <td colspan="4">本日の予約はありません。</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</body>
+</html>
