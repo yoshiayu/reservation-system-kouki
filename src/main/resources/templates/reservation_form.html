@@ -1,122 +1,55 @@
 <!DOCTYPE html>
-<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
-    <title>予約登録 - 予約管理システム</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>新規予約 | 予約管理</title>
     <link rel="stylesheet" th:href="@{/css/style.css}">
-    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
 </head>
 <body>
-    <div class="container">
-        <h1 th:text="${reservation.id == null ? '予約登録' : '予約編集'}"></h1>
+<main class="container">
+    <nav>
+        <a th:href="@{/reservation/history(customerId=${customer.id})}">予約履歴に戻る</a>
+        <a th:href="@{/}">顧客選択</a>
+    </nav>
+    <h1>新規予約</h1>
+    <p>選択中の顧客：<strong th:text="${customer.name}"></strong></p>
+    <p>受付時間：9:00〜17:00（1枠30分）</p>
+    <p class="error-message" role="alert" th:if="${error}" th:text="${error}"></p>
+    <h2>スタッフと日付を選択</h2>
+    <!-- GETで空き枠を検索する。JavaScriptやAJAXは使用しない。 -->
+    <form th:action="@{/reservation/new}" method="get">
+        <input type="hidden" name="customerId" th:value="${customer.id}">
+        <label for="staffId">担当スタッフ</label>
+        <select id="staffId" name="staffId" required>
+            <option value="">選択してください</option>
+            <option th:each="staff : ${staffs}" th:value="${staff.id}" th:text="${staff.name}"
+                    th:selected="${staff.id == selectedStaffId}"></option>
+        </select>
+        <label for="date">予約日</label>
+        <input id="date" type="date" name="date" th:value="${selectedDate}" th:min="${today}" required>
+        <button type="submit">空き時間を確認</button>
+    </form>
 
-        <div th:if="${errorMessage}" class="error-message" th:text="${errorMessage}"></div>
-
-        <form th:action="${reservation.id == null ? '/reservation/new' : '/reservation/' + reservation.id + '/edit'}" method="post" onsubmit="return validateForm()">
-            <p>
-                <label for="staffId">スタッフ:</label>
-                <select id="staffId" name="staffId" required>
-                    <option value="">選択してください</option>
-                    <option th:each="staff : ${staffs}" th:value="${staff.id}" th:text="${staff.name}" th:selected="${(reservation.staff != null and reservation.staff.id == staff.id) or (param.staffId == staff.id)}"></option>
-                </select>
-                <span class="error-message" id="staffIdError"></span>
-            </p>
-            <p>
-                <label for="date">日付:</label>
-                <input type="date" id="date" name="date" th:value="${reservation.date != null ? reservation.date : param.date}" required>
-                <span class="error-message" id="dateError"></span>
-            </p>
-            <p>
-                <label for="timeSlot">時間:</label>
-                <select id="timeSlot" name="timeSlot" required>
-                    <option value="">日付とスタッフを選択してください</option>
-                    <option th:if="${reservation.timeSlot != null}" th:value="${reservation.timeSlot}" th:text="${reservation.timeSlot}" selected></option>
-                </select>
-                <span class="error-message" id="timeSlotError"></span>
-            </p>
-            <p>
-                <label for="menu">メニュー:</label>
-                <input type="text" id="menu" name="menu" th:value="${reservation.menu != null ? reservation.menu : param.menu}" required>
-                <span class="error-message" id="menuError"></span>
-            </p>
-            <div class="button-group">
-                <button type="submit" th:text="${reservation.id == null ? '予約する' : '更新する'}"></button>
-                <a th:href="@{/reservation/history}" class="button secondary">キャンセル</a>
-            </div>
+    <!-- GETの検索結果がある場合だけPOST用フォームを表示する。 -->
+    <section th:if="${selectedStaff != null}">
+        <h2>時間とメニューを選択</h2>
+        <p><strong th:text="${selectedStaff.name}"></strong> ／ <span th:text="${selectedDate}"></span></p>
+        <p th:if="${#lists.isEmpty(slots)}">予約可能な時間がありません。スタッフまたは日付を変更してください。</p>
+        <form th:if="${!#lists.isEmpty(slots)}" th:action="@{/reservation/new}" method="post">
+            <input type="hidden" name="customerId" th:value="${customer.id}">
+            <input type="hidden" name="staffId" th:value="${selectedStaff.id}">
+            <input type="hidden" name="date" th:value="${selectedDate}">
+            <label for="timeSlot">予約時間</label>
+            <select id="timeSlot" name="timeSlot" required>
+                <option value="">選択してください</option>
+                <option th:each="slot : ${slots}" th:value="${slot}" th:text="${#temporals.format(slot, 'HH:mm')}"></option>
+            </select>
+            <label for="menu">メニュー・予約内容（1〜100文字）</label>
+            <input id="menu" type="text" name="menu" th:value="${menu}" maxlength="100" required placeholder="例：面談">
+            <button type="submit">予約する</button>
         </form>
-    </div>
-
-    <script>
-        $(document).ready(function() {
-            function updateTimeSlots() {
-                const staffId = $('#staffId').val();
-                const date = $('#date').val();
-                const timeSlotSelect = $('#timeSlot');
-                const currentReservationTime = timeSlotSelect.val(); // Keep current value if editing
-
-                timeSlotSelect.empty();
-                timeSlotSelect.append('<option value="">日付とスタッフを選択してください</option>');
-
-                if (staffId && date) {
-                    $.get('/reservation/available-slots', { staffId: staffId, date: date }, function(data) {
-                        if (data.length > 0) {
-                            $.each(data, function(index, slot) {
-                                timeSlotSelect.append($('<option></option>').attr('value', slot).text(slot));
-                            });
-                            // Re-select the current value if it's still available
-                            if (currentReservationTime && data.includes(currentReservationTime)) {
-                                timeSlotSelect.val(currentReservationTime);
-                            } else if (data.length > 0) {
-                                // If current value is not available, select the first available slot
-                                timeSlotSelect.val(data[0]);
-                            }
-                        } else {
-                            timeSlotSelect.append('<option value="">利用可能な時間枠がありません</option>');
-                        }
-                    }).fail(function() {
-                        timeSlotSelect.append('<option value="">時間枠の取得に失敗しました</option>');
-                    });
-                }
-            }
-
-            // Initial load for edit mode or when returning from server-side error
-            if ($('#staffId').val() && $('#date').val()) {
-                updateTimeSlots();
-            }
-
-            $('#staffId').change(updateTimeSlots);
-            $('#date').change(updateTimeSlots);
-
-            // Client-side validation before form submission
-            function validateForm() {
-                let isValid = true;
-                $('.error-message').text(''); // Clear previous errors
-
-                const staffId = $('#staffId').val();
-                const date = $('#date').val();
-                const timeSlot = $('#timeSlot').val();
-                const menu = $('#menu').val();
-
-                if (!staffId) {
-                    $('#staffIdError').text('スタッフを選択してください。');
-                    isValid = false;
-                }
-                if (!date) {
-                    $('#dateError').text('日付を選択してください。');
-                    isValid = false;
-                }
-                if (!timeSlot) {
-                    $('#timeSlotError').text('時間を選択してください。');
-                    isValid = false;
-                }
-                if (!menu.trim()) {
-                    $('#menuError').text('メニューを入力してください。');
-                    isValid = false;
-                }
-
-                return isValid;
-            }
-        });
-    </script>
+    </section>
+</main>
 </body>
 </html>

@@ -1,34 +1,24 @@
-DROP TABLE IF EXISTS reservation CASCADE;
-DROP TABLE IF EXISTS shift CASCADE;
-DROP TABLE IF EXISTS users CASCADE;
-
-CREATE TABLE users (
-    id SERIAL PRIMARY KEY,
+-- 再起動時に既存のテーブル・予約記録を消さない。
+CREATE TABLE IF NOT EXISTS users (
+    id BIGSERIAL PRIMARY KEY,
     name VARCHAR(50) NOT NULL,
-    email VARCHAR(255) UNIQUE,
-    password VARCHAR(255) NOT NULL,
-    role VARCHAR(20) NOT NULL,
-    line_id VARCHAR(255),
-    google_token TEXT
+    role VARCHAR(20) NOT NULL CHECK (role IN ('CUSTOMER', 'STAFF')),
+    UNIQUE (name, role)
 );
 
-CREATE TABLE reservation (
-    id SERIAL PRIMARY KEY,
-    user_id INT NOT NULL,
-    staff_id INT,
+CREATE TABLE IF NOT EXISTS reservation (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id),
+    staff_id BIGINT NOT NULL REFERENCES users(id),
     record_date DATE NOT NULL,
     time_slot TIME NOT NULL,
-    menu VARCHAR(255),
-    status VARCHAR(20) DEFAULT '予約済',
-    FOREIGN KEY (user_id) REFERENCES users(id),
-    FOREIGN KEY (staff_id) REFERENCES users(id)
+    menu VARCHAR(100) NOT NULL,
+    status VARCHAR(20) NOT NULL CHECK (status IN ('予約済', 'キャンセル済'))
 );
 
-CREATE TABLE shift (
-    id SERIAL PRIMARY KEY,
-    staff_id INT NOT NULL,
-    record_date DATE NOT NULL,
-    start_time TIME,
-    end_time TIME,
-    FOREIGN KEY (staff_id) REFERENCES users(id)
-);
+-- 予約済の行だけを対象にしたPostgreSQLの一意インデックス。
+-- キャンセルした枠は再予約でき、同時登録でも二重予約をDBで阻止できる。
+CREATE UNIQUE INDEX IF NOT EXISTS uq_reservation_staff_slot
+    ON reservation (staff_id, record_date, time_slot) WHERE status = '予約済';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_reservation_customer_slot
+    ON reservation (user_id, record_date, time_slot) WHERE status = '予約済';

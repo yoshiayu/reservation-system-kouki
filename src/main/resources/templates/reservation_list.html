@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>全予約一覧 | 予約管理</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<main class="container">
+    <nav><a th:href="@{/}">顧客選択に戻る</a></nav>
+    <h1>全予約一覧</h1>
+    <p class="notice">学習用の一覧です。スタッフ・管理者向けの認証と権限管理は追加開発課題です。</p>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>予約日</th><th>時間</th><th>顧客</th><th>スタッフ</th><th>メニュー</th><th>状態</th></tr>
+            </thead>
+            <tbody>
+                <tr th:each="reservation : ${reservations}">
+                    <td th:text="${reservation.date}"></td>
+                    <td th:text="${#temporals.format(reservation.timeSlot, 'HH:mm')}"></td>
+                    <td th:text="${reservation.user.name}"></td>
+                    <td th:text="${reservation.staff.name}"></td>
+                    <td th:text="${reservation.menu}"></td>
+                    <td th:text="${reservation.status}"></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(reservations)}"><td colspan="6">予約記録がありません。</td></tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

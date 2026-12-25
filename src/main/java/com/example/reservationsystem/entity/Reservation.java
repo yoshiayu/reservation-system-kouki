@@ -1,8 +1,4 @@
-// このクラスが JPA エンティティであることを示す
 package com.example.reservationsystem.entity;
-
-import java.time.LocalDate;
-import java.time.LocalTime;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -13,54 +9,94 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import java.time.LocalDate;
+import java.time.LocalTime;
 
 @Entity
-// 対応するテーブル名を reservation に固定
 @Table(name = "reservation")
-// Lombok：getter/setter/toString/equals/hashCode を自動生成
-@Data
-// Lombok：引数なしコンストラクタを自動生成
-@NoArgsConstructor
-// Lombok：全フィールドを引数に持つコンストラクタを自動生成
-@AllArgsConstructor
-// 予約を表すドメインエンティティ
 public class Reservation {
-	// 主キーであることを示す
-	@Id
-	// 主キー採番戦略：DB の IDENTITY（PostgreSQL の serial/identity と相性良し）
-	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	// 予約ID（PK）
-	private Long id;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
 
-	// 多対一で users テーブル（User）に紐づく（予約の所有者＝顧客）
-	@ManyToOne
-	// 外部キー列 user_id に結合。NOT NULL 制約を付与
-	@JoinColumn(name = "user_id", nullable = false)
-	// 予約した顧客
-	private User user;
+    // 予約した顧客
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
 
-	// 多対一でスタッフ（担当者）に紐づく（null 許容：未割当を許す）
-	@ManyToOne
-	// 外部キー列 staff_id に結合（nullable デフォルトは true）
-	@JoinColumn(name = "staff_id")
-	// 担当スタッフ（未割当の場合は null）
-	private User staff;
+    // 予約を担当するスタッフ
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "staff_id", nullable = false)
+    private User staff;
 
-	// 予約日を record_date 列にマッピング。NOT NULL 制約
-	@Column(name = "record_date", nullable = false)
-	// 予約日（年月日）
-	private LocalDate date;
+    @Column(name = "record_date", nullable = false)
+    private LocalDate date;
 
-	// 予約時間枠を time_slot 列にマッピング。NOT NULL 制約
-	@Column(name = "time_slot", nullable = false)
-	// 予約時間（開始時刻）
-	private LocalTime timeSlot;
+    @Column(name = "time_slot", nullable = false)
+    private LocalTime timeSlot;
 
-	// メニュー名（任意文字列）
-	private String menu;
-	// 予約ステータスの初期値を「予約済」に設定（DB デフォルトとも一致）
-	private String status = "予約済"; // default status
+    @Column(nullable = false, length = 100)
+    private String menu;
+
+    @Column(nullable = false, length = 20)
+    private String status;
+
+    public Reservation() {
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public User getUser() {
+        return user;
+    }
+
+    public void setUser(User user) {
+        this.user = user;
+    }
+
+    public User getStaff() {
+        return staff;
+    }
+
+    public void setStaff(User staff) {
+        this.staff = staff;
+    }
+
+    public LocalDate getDate() {
+        return date;
+    }
+
+    public void setDate(LocalDate date) {
+        this.date = date;
+    }
+
+    public LocalTime getTimeSlot() {
+        return timeSlot;
+    }
+
+    public void setTimeSlot(LocalTime timeSlot) {
+        this.timeSlot = timeSlot;
+    }
+
+    public String getMenu() {
+        return menu;
+    }
+
+    public void setMenu(String menu) {
+        this.menu = menu;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
+    }
 }
