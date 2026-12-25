@@ -1,380 +1,185 @@
-# Reservation System — 予約管理ミニシステム（Spring Boot版）
+# 予約管理システム（後期審査会・Spring Boot基礎サンプル）
 
-**予約作成／変更／キャンセル**、**空き時間枠取得**、**スタッフシフト管理**、**管理者ダッシュボード（統計CSV出力含む）**を備えた学習用 Web アプリです。  
-フレームワークは **Spring Boot 3（Jakarta名前空間） + Spring Security + Spring Data JPA + Thymeleaf**、DB は **PostgreSQL** を想定しています。
+テーマが決まらないチームが、動作するサンプルを読み解き、自分たちで要件を考え、機能を追加するための出発点です。完成品をそのまま提出する課題ではありません。
 
-> **注**: この README は同梱ソース構成（`reservation-system-master`）をもとにしています。必要に応じてクラス名・パスを読み替えてください。
+## 1. 実装済み機能
 
----
+- 架空の顧客選択（顧客A・B）
+- スタッフ（A・B）と予約日を選択し、空き時間を検索
+- 予約登録（時間とメニュー）、顧客別予約履歴、全予約一覧
+- 予約キャンセル（状態変更。記録は削除しない）
+- スタッフ・顧客それぞれの同一時間の二重予約防止
+- 営業時間外・過去日時の予約禁止
+- PostgreSQLへの永続化（再起動しても記録は保持）
 
-## 目次
-- [機能](#機能)
-- [アーキテクチャ](#アーキテクチャ)
-- [ディレクトリ構成](#ディレクトリ構成)
-- [セットアップと起動](#セットアップと起動)
-- [サンプルアカウント](#サンプルアカウント)
-- [ユーザーストーリー](#ユーザーストーリー)
-- [ユースケース図（Mermaid）](#ユースケース図mermaid)
-- [画面遷移図（Mermaid）](#画面遷移図mermaid)
-- [ER 図（Mermaid）](#er-図mermaid)
-- [クラス図（Mermaid）](#クラス図mermaid)
-- [クラス設計表（責務・主要メソッド）](#クラス設計表責務主要メソッド)
-- [用語辞書](#用語辞書)
-- [ライセンス](#ライセンス)
+**注意：ログイン・認証・権限管理はありません。** 顧客選択は本人確認ではなく、誰でも架空の顧客を選択できます。ローカルPC（127.0.0.1）専用の教材です。実データを入力したり、外部公開したりしないでください。
 
----
+### サンプルの業務ルール
 
-## 機能
+- 全スタッフ共通で毎日9:00〜17:00、予約は30分固定（最終開始16:30）。
+- 予約開始時刻は現在より後とし、30分刻みの枠だけ予約できる。
+- 同一スタッフ・同一顧客それぞれで、同じ日時の有効な予約は1件まで。
+- キャンセル済みの予約は履歴に残るが、同じ枠を再予約できる。
+- 開始済みの予約はキャンセル不可。
+- メニューは1〜100文字の自由入力。休業日・シフト・メニューごとの所要時間・日時変更・認証は未実装（追加課題）。
+- 時刻判定はアプリを起動するPCのローカル時刻を使用する。
 
-**共通**
-- ログイン（Spring Security）
-- ダッシュボード表示（役割に応じたビュー切替）
+## 2. 使用技術
 
-**顧客（CUSTOMER）**
-- 予約の作成（日時・メニュー・担当スタッフ選択）
-- 予約履歴の参照、キャンセル
-- 指定スタッフ/日付の**空き時間枠の取得（JSON, AJAX）**
+| 項目 | 技術 |
+| --- | --- |
+| 言語 | Java 21 |
+| ビルド | Gradle 8.14.3（Groovy DSL・Wrapper） |
+| フレームワーク | Spring Boot 3.5.8 / Spring MVC |
+| DB | PostgreSQL 15以上 / Spring Data JPA |
+| 画面 | HTML / CSS / Thymeleaf |
 
-**スタッフ（STAFF）**
-- 自分の当日予約の参照
-- 自身のシフト（出退勤時刻）の登録・更新
+Lombok、Spring Security、REST API、AJAX、Stream API、ラムダ式はメインコードで使用しません。GET・POSTのURLを明示し、getter / setter・コンストラクタは通常のJavaで記述しています。
 
-**管理者（ADMIN）**
-- 予約一覧・承認運用（※設計上の一覧/更新）
-- スタッフのシフト管理
-- 統計ダッシュボード（メニュー別/スタッフ別件数）
-- **統計CSV出力**
+## 3. 起動手順
 
----
+### 事前準備
 
-## アーキテクチャ
+Java 21とPostgreSQLをインストールして起動してください。Gradleの個別インストールは不要です。初回はGradleと依存ライブラリの取得にインターネット接続が必要です。
 
-- **言語／ランタイム**: Java 17+
-- **Web**: Spring Boot 3 / Spring MVC / Spring Security
-- **テンプレート**: Thymeleaf（`src/main/resources/templates/*.html`）
-- **永続化**: Spring Data JPA（`*Repository`）
-- **DB**: PostgreSQL（`schema.sql` / `data.sql` による初期化）
-- **ビルド**: Maven（`pom.xml`）
-- **構成**: Entity / Repository / Service / Controller / Config
+### DB作成（初回のみ）
 
----
+旧版のデータに影響しないよう、新しいデータベースを作成します。pgAdminのQuery Toolまたは管理権限を持つユーザーでpsqlを開き、以下のSQLを個別に実行してください。同名のDBやロールが既にあれば再作成せず接続情報を確認してください。
 
-## ディレクトリ構成
-
-```text
-reservation-system-master/
-├─ pom.xml
-├─ src/
-│  └─ main/
-│     ├─ java/com/example/reservationsystem/
-│     │  ├─ ReservationSystemCompleteApplication.java
-│     │  ├─ config/
-│     │  │  └─ SecurityConfig.java
-│     │  ├─ controller/
-│     │  │  ├─ AdminController.java
-│     │  │  ├─ DashboardController.java
-│     │  │  ├─ LoginController.java
-│     │  │  ├─ ReservationController.java
-│     │  │  └─ StaffController.java
-│     │  ├─ entity/
-│     │  │  ├─ Reservation.java
-│     │  │  ├─ Shift.java
-│     │  │  └─ User.java
-│     │  ├─ repository/
-│     │  │  ├─ ReservationRepository.java
-│     │  │  ├─ ShiftRepository.java
-│     │  │  └─ UserRepository.java
-│     │  └─ service/
-│     │     ├─ ReservationService.java
-│     │     └─ ShiftService.java
-│     └─ resources/
-│        ├─ application.properties
-│        ├─ schema.sql
-│        ├─ data.sql
-│        ├─ static/css/style.css
-│        └─ templates/
-│           ├─ login.html
-│           ├─ customer_dashboard.html
-│           ├─ admin_dashboard.html
-│           ├─ admin_reservations.html
-│           ├─ admin_shifts.html
-│           ├─ admin_statistics.html
-│           └─ reservation_form.html
-└─ ...
+```sql
+CREATE ROLE reservation_app WITH LOGIN PASSWORD '自分で決めた学習用パスワード';
+CREATE DATABASE reservation_kouki_db OWNER reservation_app;
 ```
 
-## セットアップと起動
-1) 事前準備
+`src/main/resources/application.properties` の初期設定は、localhost:5432、DB名 reservation_kouki_db、ユーザー reservation_app です。必要に応じて変更してください。パスワードは環境変数 DB_PASSWORD で渡し、GitHubにコミットしないこと。
 
-- Java 17+
-- Maven 3.9+
-- PostgreSQL 15+（ローカル接続想定）
-
-2) DB 接続設定
-- src/main/resources/application.properties を環境に合わせて調整します（初期値のままでもローカル実行可）。
-
-```text
-spring.datasource.url=jdbc:postgresql://localhost:5432/reservationdb
-spring.datasource.username=postgres
-spring.datasource.password=0001
-spring.jpa.hibernate.ddl-auto=none
-
-# SQL初期化: schema.sql / data.sql を自動実行
-spring.sql.init.mode=always
-spring.sql.init.schema-locations=classpath:/schema.sql
-spring.sql.init.data-locations=classpath:/data.sql
+macOS / Linux:
+```bash
+git clone https://github.com/yoshiayu/reservation-system-kouki.git
+cd reservation-system-kouki
+export DB_PASSWORD='自分で決めた学習用パスワード'
+./gradlew bootRun
 ```
 
-### メモ: 開発用に NoOpPasswordEncoder を使用しています（平文パスワード）。本番では BCrypt 等に切り替えてください。
-
-3) 初期スキーマとサンプルデータ
-- schema.sql と data.sql が自動適用されます。スキーマ抜粋:
-```text
-CREATE TABLE users (
-  id SERIAL PRIMARY KEY,
-  name VARCHAR(50) NOT NULL,
-  email VARCHAR(255) UNIQUE,
-  password VARCHAR(255) NOT NULL,
-  role VARCHAR(20) NOT NULL,
-  line_id VARCHAR(255),
-  google_token TEXT
-);
-
-CREATE TABLE reservation (
-  id SERIAL PRIMARY KEY,
-  user_id INT NOT NULL,
-  staff_id INT,
-  record_date DATE NOT NULL,
-  time_slot TIME NOT NULL,
-  menu VARCHAR(255),
-  status VARCHAR(20) DEFAULT '予約済',
-  FOREIGN KEY (user_id) REFERENCES users(id),
-  FOREIGN KEY (staff_id) REFERENCES users(id)
-);
-
-CREATE TABLE shift (
-  id SERIAL PRIMARY KEY,
-  staff_id INT NOT NULL,
-  record_date DATE NOT NULL,
-  start_time TIME,
-  end_time TIME,
-  FOREIGN KEY (staff_id) REFERENCES users(id)
-);
+Windows PowerShell:
+```powershell
+git clone https://github.com/yoshiayu/reservation-system-kouki.git
+cd reservation-system-kouki
+$env:DB_PASSWORD = '自分で決めた学習用パスワード'
+.\gradlew.bat bootRun
 ```
 
-4) 起動
+ブラウザで http://127.0.0.1:8080 を開きます。停止は Ctrl+C です。
+
+`schema.sql` と `data.sql` でテーブルと架空データを初期化します。起動のたびに既存データを削除しません。勤怠サンプル等を同時に起動する場合はポート8080が競合するため、いずれかの server.port を変更してください。
+
+起動できない場合:
+- `java -version` でJava 21を確認
+- PostgreSQLの起動状況、DB名・ロール名・パスワードを確認
+- IDEではMavenではなくGradleプロジェクトとしてインポート
+- 初回のGradleダウンロードに必要なインターネット接続を確認
+
+## 4. ディレクトリ構成
+
 ```text
-# プロジェクトルートにて
-mvn spring-boot:run
-# → http://localhost:8080/ へアクセス
+reservation-system-kouki/
+├── build.gradle
+├── settings.gradle
+├── gradlew / gradlew.bat
+├── gradle/wrapper/
+├── docs/
+│   ├── development-task.md
+│   └── test-checklist.md
+└── src/
+    ├── main/
+    │   ├── java/com/example/reservationsystem/
+    │   │   ├── ReservationSystemCompleteApplication.java
+    │   │   ├── controller/ReservationController.java
+    │   │   ├── service/ReservationService.java
+    │   │   ├── repository/
+    │   │   │   ├── ReservationRepository.java
+    │   │   │   └── UserRepository.java
+    │   │   └── entity/
+    │   │       ├── Reservation.java
+    │   │       └── User.java
+    │   └── resources/
+    │       ├── application.properties
+    │       ├── schema.sql / data.sql
+    │       ├── static/css/style.css
+    │       └── templates/
+    │           ├── index.html
+    │           ├── reservation_form.html
+    │           ├── reservation_history.html
+    │           └── reservation_list.html
+    └── test/java/...
 ```
 
-## サンプルアカウント
-- data.sql により、以下のユーザーが投入されます（開発用の平文パスワード）。
-| 役割       | メール                     | パスワード        |
-| -------- | ----------------------- | ------------ |
-| CUSTOMER | `customerA@example.com` | `password`   |
-| STAFF    | `staffB@example.com`    | `STAFF_ROLE` |
-| ADMIN    | `adminC@example.com`    | `adminpass`  |
-ログインページ: /login
+## 5. 処理の流れを理解する
 
-## ユーザーストーリー
-- 顧客として、空き時間を見て予約し、履歴確認やキャンセルを自分で完結したい。
-- スタッフとして、自分の当日予約とシフトを把握・更新したい。
-- 管理者として、予約状況の俯瞰、シフト運用、統計のCSV出力まで行いたい。
-
-## ユースケース図
 ```mermaid
 flowchart LR
-  classDef actor fill:#eef3ff,stroke:#3355ff,stroke-width:1px,color:#002255,font-weight:bold;
-
-  CUSTOMER["顧客"]:::actor
-  STAFF["スタッフ"]:::actor
-  ADMIN["管理者"]:::actor
-
-  UC1((予約作成))
-  UC2((予約変更/キャンセル))
-  UC3((空き枠取得))
-  UC4((自分の当日予約閲覧))
-  UC5((シフト登録/更新))
-  UC6((予約一覧/統計))
-  UC7((シフト管理))
-  UC8((CSV出力))
-
-  CUSTOMER --> UC1
-  CUSTOMER --> UC2
-  CUSTOMER --> UC3
-
-  STAFF --> UC4
-  STAFF --> UC5
-
-  ADMIN --> UC6
-  ADMIN --> UC7
-  ADMIN --> UC8
+    B[ブラウザ] --> C[Controller]
+    C --> S[Service]
+    S --> R[Repository]
+    R --> DB[(PostgreSQL)]
+    DB --> R
+    R --> S
+    S --> C
+    C --> V[Thymeleaf]
+    V --> B
 ```
 
-## 画面遷移図
-```mermaid
-flowchart TB
-  Login["/login ログイン"] -->|成功| Dashboard["/dashboard 役割別ダッシュボード"]
-  Login -->|失敗| LoginErr["エラー表示"]
+| 層 | 役割 |
+| --- | --- |
+| Controller | GET/POSTを受け取り、Serviceを呼び、画面を返す |
+| Service | 空き枠や予約可否、キャンセル条件を判定する |
+| Repository | DBへの検索・登録・更新 |
+| Entity | DBの行をJavaのオブジェクトで表す |
+| Thymeleaf | Modelの値からHTMLを表示する |
 
-  Dashboard -->|顧客| ReserveForm["/reservation/new 予約フォーム"]
-  Dashboard -->|顧客| MyHistory["/reservation/history 予約履歴"]
-  ReserveForm --> Confirm["確認→登録完了"]
-  Confirm --> MyHistory
+| HTTP | URL | 内容 |
+| --- | --- | --- |
+| GET | / | 顧客選択 |
+| GET | /reservation/history?customerId=1 | 顧客別の予約履歴 |
+| GET | /reservation/new?customerId=1 | 予約画面 |
+| GET | /reservation/new?customerId=1&staffId=3&date=2027-01-15 | スタッフ・日付の空き枠検索（ID・日付は例） |
+| POST | /reservation/new | customerId・staffId・date・timeSlot・menu を受け取り登録 |
+| POST | /reservation/cancel | customerId・reservationId を受け取り状態変更 |
+| GET | /reservation/list | 全予約一覧 |
 
-  Dashboard -->|スタッフ| StaffToday["当日担当予約"]
-  Dashboard -->|スタッフ| ShiftEdit["/admin/shifts 自身のシフト編集"]
+GETでスタッフと日付を検索し、Thymeleafで空き時間を表示します。POSTで入力内容を再検証して保存します。予約成功後はリダイレクトしてGETの履歴画面を表示します。
 
-  Dashboard -->|管理者| AdminResv["/admin/reservations 予約一覧"]
-  Dashboard -->|管理者| AdminShifts["/admin/shifts シフト管理"]
-  Dashboard -->|管理者| AdminStats["/admin/statistics 統計表示"]
-  AdminStats --> Csv["/admin/statistics.csv CSV出力"]
-```
+### ER図
 
-## ER 図
 ```mermaid
 erDiagram
-  USERS {
-    int      id
-    string   name
-    string   email
-    string   password
-    string   role
-    string   line_id
-    string   google_token
-  }
-
-  RESERVATION {
-    int      id
-    int      user_id
-    int      staff_id
-    date     record_date
-    time     time_slot
-    string   menu
-    string   status
-  }
-
-  SHIFT {
-    int      id
-    int      staff_id
-    date     record_date
-    time     start_time
-    time     end_time
-  }
-
-  USERS ||--o{ RESERVATION : makes
-  USERS ||--o{ RESERVATION : assigned
-  USERS ||--o{ SHIFT : works
+    USERS {
+        bigint id PK
+        varchar name
+        varchar role
+    }
+    RESERVATION {
+        bigint id PK
+        bigint user_id FK
+        bigint staff_id FK
+        date record_date
+        time time_slot
+        varchar menu
+        varchar status
+    }
+    USERS ||--o{ RESERVATION : books
+    USERS ||--o{ RESERVATION : handles
 ```
 
-## クラス図
-```mermaid
-classDiagram
-  class User {
-    +Long id
-    +String name
-    +String email
-    +String password
-    +String role
-    +String lineId
-    +String googleToken
-  }
+users.id は予約の user_id（顧客）と staff_id（スタッフ）の両方に対応します。role は選択候補の分類であり、認証・認可ではありません。
 
-  class Reservation {
-    +Long id
-    +User user
-    +User staff
-    +LocalDate date
-    +LocalTime timeSlot
-    +String menu
-    +String status
-  }
+同一枠の重複はServiceで確認し、DB側でも「予約済」の行だけを対象にした一意インデックスで防ぎます。条件付き一意インデックスはデータの整合性のための講師提供設定です。メインのJavaコードではJPAの基本的な検索メソッドとif文・for文・while文で処理を記述しています。
 
-  class Shift {
-    +Long id
-    +User staff
-    +LocalDate date
-    +LocalTime startTime
-    +LocalTime endTime
-  }
+## 6. 学生への課題
 
-  class UserRepository {
-    <<interface>>
-  }
-  class ReservationRepository {
-    <<interface>>
-  }
-  class ShiftRepository {
-    <<interface>>
-  }
+まず基本機能を動作確認し、対象業種や利用者の課題をチームで決めてください。「予約管理システムのコピー」ではなく、課題を解決するための独自機能を設計・開発します。
 
-  class ReservationService {
-    +List~LocalTime~ getAvailableTimeSlots(Long staffId, LocalDate date)
-    +void cancelReservation(Long reservationId)
-    +Map~String,Long~ getReservationCountByMenu(LocalDate from, LocalDate to)
-    +Map~String,Long~ getReservationCountByStaff(LocalDate from, LocalDate to)
-  }
+- [追加開発の進め方・機能候補](docs/development-task.md)
+- [基本機能の手動テスト項目](docs/test-checklist.md)
 
-  class ShiftService {
-    +void upsertShift(Long staffId, LocalDate date, LocalTime start, LocalTime end)
-  }
-
-  class LoginController
-  class DashboardController
-  class ReservationController
-  class StaffController
-  class AdminController
-  class SecurityConfig
-  class ReservationSystemCompleteApplication
-
-  Reservation --> User : user
-  Reservation --> User : staff
-  Shift --> User : staff
-
-  UserRepository --> User
-  ReservationRepository --> Reservation
-  ShiftRepository --> Shift
-
-  ReservationService --> ReservationRepository
-  ShiftService --> ShiftRepository
-
-  ReservationController --> ReservationService
-  StaffController --> ShiftService
-  AdminController --> ReservationService
-  AdminController --> ShiftService
-  DashboardController --> ReservationRepository
-  LoginController --> SecurityConfig
-```
-
-## クラス設計表（責務・主要メソッド）
-| クラス                     | 役割（責務）                 | 主要メソッド                                                       | 共同作業相手                                      |
-| ----------------------- | ---------------------- | ------------------------------------------------------------ | ------------------------------------------- |
-| `User`                  | ユーザー（顧客/スタッフ/管理者）      | getter/setter                                                | `UserRepository`                            |
-| `Reservation`           | 予約エンティティ               | getter/setter                                                | `ReservationRepository`, `User`             |
-| `Shift`                 | シフトエンティティ              | getter/setter                                                | `ShiftRepository`, `User`                   |
-| `UserRepository`        | `users` のCRUD          | `findByEmail` 等                                              | `LoginController`, `SecurityConfig`         |
-| `ReservationRepository` | `reservation` のCRUD/検索 | `findByDateBetween`, `findByUserOrderByDateDescTimeSlotDesc` | `ReservationService`, `DashboardController` |
-| `ShiftRepository`       | `shift` のCRUD          | 検索系                                                          | `ShiftService`                              |
-| `ReservationService`    | 予約ロジック                 | `getAvailableTimeSlots`, `cancelReservation`, 集計系            | `ReservationRepository`                     |
-| `ShiftService`          | シフトロジック                | 登録/更新                                                        | `ShiftRepository`                           |
-| `LoginController`       | ログイン画面表示               | `GET /login`                                                 | `SecurityConfig`                            |
-| `DashboardController`   | 役割別ダッシュボード             | `GET /dashboard`                                             | `ReservationRepository`                     |
-| `ReservationController` | 予約作成/履歴/キャンセル/空き枠API   | `GET/POST /reservation/*`                                    | `ReservationService`                        |
-| `StaffController`       | スタッフ機能                 | シフト操作                                                        | `ShiftService`                              |
-| `AdminController`       | 管理者機能                  | 予約/シフト/統計/CSV                                                | `ReservationService`, `ShiftService`        |
-| `SecurityConfig`        | 認証/認可設定                | `SecurityFilterChain`                                        | すべて                                         |
-
-
-## 用語辞書
-| 用語                     | 意味                             |
-| ---------------------- | ------------------------------ |
-| 空き時間枠（available slots） | 指定スタッフ・日付の予約可能な時刻一覧（30分刻み）     |
-| シフト（shift）             | スタッフの勤務開始・終了時刻                 |
-| 統計CSV                  | 期間内のメニュー別/スタッフ別予約件数をCSVで出力     |
-| 役割（role）               | `CUSTOMER` / `STAFF` / `ADMIN` |
-
-
-## ライセンス
-- 教育目的のサンプル。必要に応じてプロジェクト方針に合わせて追記してください。
+講師向けService単体テストは `./gradlew test`（Windows: `.\gradlew.bat test`）で実行できます。DB不要です。テストコードのMockitoはメイン機能の学習対象外です。
